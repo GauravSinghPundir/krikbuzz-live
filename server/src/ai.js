@@ -17,7 +17,7 @@ function fallbackCommentary(ball) {
 // M6a: Non-blocking one-line commentary generated ONLY from ball data
 export async function generateBallCommentary(ball) {
   let text = fallbackCommentary(ball);
-  const shouldUseLlm = ai && (ball.is_wicket || ball.runs >= 4 || ball.seq % 2 === 0);
+  const shouldUseLlm = ai && (ball.is_wicket || ball.runs === 6 || ball.ball_in_over === 6);
   if (shouldUseLlm) {
     try {
       const prompt = `Write ONE punchy cricket commentary line (max 18 words) using ONLY these facts. Do not invent fielders, shot locations not implied, or match scores.
