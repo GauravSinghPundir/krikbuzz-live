@@ -148,14 +148,29 @@ export async function answerMatchQuestion(matchId, question) {
   if (!stats) return 'Match not found.';
   if (stats.totalBallsRecorded === 0) return 'No balls have been bowled yet, so there is no match data to answer that.';
 
-  if (!ai) {
+  const deterministicFallback = () => {
     const top = stats.topBatters[0];
-    return `Score is ${stats.currentInningsScore.runs}/${stats.currentInningsScore.wickets} (${stats.currentInningsScore.overs} ov). Top scorer: ${top?.name || 'N/A'} (${top?.runs ?? 0} runs).`;
-  }
+    const topBowler = stats.topBowlers[0];
+    const q = question.toLowerCase();
+    if (q.includes('wicket') && stats.recentWickets?.length) {
+      const lastW = stats.recentWickets[stats.recentWickets.length - 1];
+      return `Last wicket: ${lastW.batter} dismissed by ${lastW.bowler} (${lastW.wicketType}) at over ${lastW.over}.`;
+    }
+    if (q.includes('run rate') || q.includes('crr')) {
+      return `Current run rate is ${stats.currentInningsScore.runRate} (${stats.currentInningsScore.runs}/${stats.currentInningsScore.wickets} in ${stats.currentInningsScore.overs} ov).`;
+    }
+    if (q.includes('weather') || q.includes('toss') || q.includes('stadium')) {
+      return 'I cannot answer that from the available match data.';
+    }
+    return `Score is ${stats.currentInningsScore.runs}/${stats.currentInningsScore.wickets} (${stats.currentInningsScore.overs} ov). Top scorer: ${top?.name || 'N/A'} (${top?.runs ?? 0} runs). Leading bowler: ${topBowler?.name || 'N/A'} (${topBowler?.wickets ?? 0} wkts).`;
+  };
 
-  const res = await ai.models.generateContent({
-    model: MODEL,
-    contents: `You are Krikbuzz Live's match analyst.
+  if (!ai) return deterministicFallback();
+
+  try {
+    const res = await ai.models.generateContent({
+      model: MODEL,
+      contents: `You are Krikbuzz Live's match analyst.
 RULES:
 1. Answer ONLY using the JSON data below.
 2. NEVER invent, guess, or extrapolate any number or fact not present in the JSON.
@@ -166,8 +181,12 @@ MATCH DATA:
 ${JSON.stringify(stats)}
 
 QUESTION: ${question}`,
-    config: { maxOutputTokens: 150 },
-  });
+      config: { maxOutputTokens: 150 },
+    });
 
-  return res.text?.trim() || 'I cannot answer that from the available match data.';
+    return res.text?.trim() || 'I cannot answer that from the available match data.';
+  } catch (err) {
+    console.error('Ask LLM error (using deterministic fallback):', err.message);
+    return deterministicFallback();
+  }
 }
