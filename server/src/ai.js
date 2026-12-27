@@ -17,8 +17,8 @@ function fallbackCommentary(ball) {
 // M6a: Non-blocking one-line commentary generated ONLY from ball data
 export async function generateBallCommentary(ball) {
   let text = fallbackCommentary(ball);
-
-  if (ai) {
+  const shouldUseLlm = ai && (ball.is_wicket || ball.runs >= 4 || ball.seq % 2 === 0);
+  if (shouldUseLlm) {
     try {
       const prompt = `Write ONE punchy cricket commentary line (max 18 words) using ONLY these facts. Do not invent fielders, shot locations not implied, or match scores.
 Facts: ${JSON.stringify({
@@ -114,13 +114,32 @@ async function buildMatchStats(matchId) {
   const currentInn = inningsMap[match.current_innings] || { runs: 0, wickets: 0, legalBalls: 0, extras: 0 };
   const oversStr = `${Math.floor(currentInn.legalBalls / 6)}.${currentInn.legalBalls % 6}`;
   const runRate = currentInn.legalBalls > 0 ? Number(((currentInn.runs / currentInn.legalBalls) * 6).toFixed(2)) : 0;
+  const currentInnBalls = balls.filter((b) => b.innings === match.current_innings);
+  const recentWickets = currentInnBalls
+    .filter((b) => b.is_wicket)
+    .map((b) => ({
+      over: `${b.over_num - 1}.${b.ball_in_over}`,
+      batter: b.striker,
+      bowler: b.bowler,
+      wicketType: b.wicket_type || 'out',
+    }));
 
+  const recentBalls = currentInnBalls.slice(-8).map((b) => ({
+    over: `${b.over_num - 1}.${b.ball_in_over}`,
+    bowler: b.bowler,
+    striker: b.striker,
+    runs: b.runs + b.extra_runs,
+    isWicket: b.is_wicket,
+    wicketType: b.wicket_type,
+  }));
   return {
     match: { id: match.id, title: match.title, team_a: match.team_a, team_b: match.team_b, current_innings: match.current_innings },
     totalBallsRecorded: balls.length,
     currentInningsScore: { ...currentInn, overs: oversStr, runRate },
     topBatters: Object.values(batters).sort((a, b) => b.runs - a.runs),
     topBowlers: Object.values(bowlers).sort((a, b) => b.wickets - a.wickets || a.runsConceded - b.runsConceded),
+    recentWickets, 
+    recentBalls,   
   };
 }
 
